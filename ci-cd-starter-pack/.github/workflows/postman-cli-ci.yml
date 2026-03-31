@@ -1,0 +1,56 @@
+name: Postman CLI CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api-collection-tests:
+    runs-on: ubuntu-latest
+    env:
+      COLLECTION_PATH: postman/collection.json
+      ENVIRONMENT_PATH: postman/environment.json
+      REPORT_DIR: test-results/postman
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Newman and reporters
+        run: npm install --global newman newman-reporter-junitfull
+
+      - name: Run Postman collection with Newman
+        run: |
+          mkdir -p "${REPORT_DIR}"
+          if [ -f "${ENVIRONMENT_PATH}" ]; then
+            newman run "${COLLECTION_PATH}" \
+              --environment "${ENVIRONMENT_PATH}" \
+              --reporters cli,junitfull \
+              --reporter-junitfull-export "${REPORT_DIR}/newman-junit.xml"
+          else
+            newman run "${COLLECTION_PATH}" \
+              --reporters cli,junitfull \
+              --reporter-junitfull-export "${REPORT_DIR}/newman-junit.xml"
+          fi
+
+      - name: Upload Newman reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postman-newman-reports
+          path: |
+            test-results/postman/**
+          if-no-files-found: ignore
+          retention-days: 14
